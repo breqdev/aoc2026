@@ -1,10 +1,18 @@
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define MAX_LEN 100
 
+/**
+ * Check the provided instructions against the barcode.
+ *
+ * Instructions are valid if they produce the barcode accurately,
+ * where a '?' in the barcode may be matched as any color.
+ *
+ * If a '?' is present in the instructions, that position will not
+ * be checked.
+ */
 bool check_instructions(char* barcode, char* instructions) {
   int barcode_length = strlen(barcode);
   int instructions_length = strlen(instructions);
@@ -13,45 +21,80 @@ bool check_instructions(char* barcode, char* instructions) {
     char required = barcode[i];
     char printed = instructions[i % instructions_length];
 
-    if (required != '?' && required != printed) return false;
+    if (required != '?' && printed != '?' && required != printed) return false;
   }
 
   return true;
 }
 
+/**
+ * Find the indices of '?' characters within the string.
+ */
+int find_wildcards(char* barcode, int limit, int positions[]) {
+  int count = 0;
+
+  for (int i = 0; i < limit; ++i) {
+    if (barcode[i] == '?') {
+      positions[count] = i;
+      ++count;
+    }
+  }
+
+  return count;
+}
+
 char colors[6] = {'r', 'o', 'y', 'g', 'b', 'v'};
 
-int min_instructions(char* barcode) {
-  for (int instructions_length = 1; instructions_length <= strlen(barcode);
-       ++instructions_length) {
-    int num_wildcard = 0;
+/**
+ * Can instructions of the provided length produce the given barcode?
+ *
+ * This first tests if the first (length) characters of the barcode
+ * can be used as instructions for the remaining parts, ignoring
+ * any wildcards.
+ *
+ * Then, it tries to find a valid assignment of the wildcards in those
+ * instructions that produces the barcode, assigning each in turn.
+ */
+bool check_instructions_length(char* barcode, int length) {
+  int wildcard_posns[MAX_LEN] = {0};
+  int num_wildcard = find_wildcards(barcode, length, wildcard_posns);
 
-    for (int i = 0; i < instructions_length; ++i) {
-      if (barcode[i] == '?') {
-        ++num_wildcard;
+  char instructions[MAX_LEN] = {0};
+  strncpy(instructions, barcode, length);
+
+  if (!check_instructions(barcode, instructions)) {
+    // instructions of this length cannot match,
+    // regardless of the value of wildcards
+    return false;
+  }
+
+  // in order, try to fill each wildcard in the instructions
+  for (int wildcard = 0; wildcard < num_wildcard; ++wildcard) {
+    bool filled = false;
+    for (int candidate_color = 0; candidate_color < 6; ++candidate_color) {
+      instructions[wildcard_posns[wildcard]] = colors[candidate_color];
+      if (check_instructions(barcode, instructions)) {
+        filled = true;
+        break;
       }
     }
 
-    char instructions[MAX_LEN] = {0};
-    int num_permutations = pow(6, num_wildcard);
+    if (!filled) {
+      return false;
+    }
+  }
 
-    for (int permutation = 0; permutation < num_permutations; ++permutation) {
-      // fill in instruction
-      int wildcard_pos = 0;
-      for (int i = 0; i < instructions_length; ++i) {
-        if (barcode[i] == '?') {
-          int color_idx = (int)(permutation / pow(6, wildcard_pos)) % 6;
-          instructions[i] = colors[color_idx];
-          ++wildcard_pos;
-        } else {
-          instructions[i] = barcode[i];
-        }
-      }
+  return true;
+}
 
-      // test instruction
-      if (check_instructions(barcode, instructions)) {
-        return instructions_length;
-      }
+/**
+ * What is the smallest length of instructions that can produce
+ * the provided barcode?
+ */
+int min_instructions_length(char* barcode) {
+  for (int length = 1; length <= strlen(barcode); ++length) {
+    if (check_instructions_length(barcode, length)) {
+      return length;
     }
   }
 }
@@ -66,8 +109,7 @@ int main(void) {
     // remove newline
     int len = strlen(buffer);
     buffer[len - 1] = '\0';
-    // printf("checking %s\n", buffer);
-    total += min_instructions(buffer);
+    total += min_instructions_length(buffer);
   }
 
   printf("%ld\n", total);
