@@ -1,8 +1,9 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_LEN 10000
+#define MAX_LEN 100000
 
 bool check_instructions(char* barcode, char* instructions) {
   int barcode_length = strlen(barcode);
@@ -19,81 +20,38 @@ bool check_instructions(char* barcode, char* instructions) {
 }
 
 char colors[6] = {'r', 'o', 'y', 'g', 'b', 'v'};
-
-char* matching_instructions(char* input, int* num) {
-  int length = strlen(input);
-  if (length == 0) {
-    // return one result: empty string
-    char* result = (char*)malloc(1 * sizeof(char));
-    result[0] = '\0';
-    *num = 1;
-    return result;
-  }
-
-  int num_after;
-  char* results_after = matching_instructions(input + 1, &num_after);
-  char* results = NULL;
-
-  int stride = length + 1;
-  int stride_after = stride - 1;
-
-  if (input[0] != '?') {
-    results = (char*)malloc(stride * num_after * sizeof(char));
-
-    for (int i = 0; i < num_after; ++i) {
-      *(results + (i * stride)) = input[0];
-      strcpy(results + (i * stride + 1), results_after + (i * stride_after));
-    }
-
-    *num = num_after;
-  } else {
-    // any valid
-    results = (char*)malloc(stride * num_after * 6 * sizeof(char));
-
-    for (int i = 0; i < num_after; ++i) {
-      for (int j = 0; j < 6; ++j) {
-        int result_position = i * 6 + j;
-        *(results + result_position * stride) = colors[j];
-        strcpy(results + (result_position * stride) + 1,
-               results_after + (i * stride_after));
-      }
-    }
-
-    *num = num_after * 6;
-  }
-
-  free(results_after);
-  return results;
-}
-
 int min_instructions(char* barcode) {
   for (int instructions_length = 1; instructions_length <= strlen(barcode);
        ++instructions_length) {
-    // printf("%s: checking candidates of length %d\n",
-    // barcode,instructions_length);
+    int num_wildcard = 0;
 
-    char start_segment[MAX_LEN] = {0};
-    strncpy(start_segment, barcode, instructions_length);
-
-    // printf("%s: finding instructions matching %s\n", barcode,
-    // start_segment);
-
-    int num_candidates;
-    char* candidates = matching_instructions(start_segment, &num_candidates);
-    // printf("%s: found %d candidates\n", start_segment, num_candidates);
-
-    for (int i = 0; i < num_candidates; ++i) {
-      char* candidate = candidates + i * (instructions_length + 1);
-      //   printf("%s: checking %s\n", barcode, candidate);
-
-      if (check_instructions(barcode, candidate)) {
-        printf("%s -> %s (len %d)\n", barcode, candidate, instructions_length);
-        free(candidates);
-        return instructions_length;
+    for (int i = 0; i < instructions_length; ++i) {
+      if (barcode[i] == '?') {
+        ++num_wildcard;
       }
     }
 
-    free(candidates);
+    char instructions[MAX_LEN] = {0};
+    int num_permutations = pow(6, num_wildcard);
+
+    for (int permutation = 0; permutation < num_permutations; ++permutation) {
+      // fill in instruction
+      int wildcard_pos = 0;
+      for (int i = 0; i < instructions_length; ++i) {
+        if (barcode[i] == '?') {
+          int color_idx = (int)(permutation / pow(6, wildcard_pos)) % 6;
+          instructions[i] = colors[color_idx];
+          ++wildcard_pos;
+        } else {
+          instructions[i] = barcode[i];
+        }
+      }
+
+      // test instruction
+      if (check_instructions(barcode, instructions)) {
+        return instructions_length;
+      }
+    }
   }
 }
 
