@@ -24,16 +24,6 @@ void add_neighbor(int adjacency[], int node, int neighbor) {
   exit(1);
 }
 
-int count_neighbors(int adjacency[], int node) {
-  for (int i = 0; i < MAX_NEIGHBORS; ++i) {
-    if (adjacency[node * MAX_NEIGHBORS + i] == 0) {
-      return i;
-    }
-  }
-
-  return 4;  // full
-}
-
 int count_unvisited(int adjacency[], bool visited[], int node) {
   int count = 0;
 
@@ -54,6 +44,7 @@ void get_neighbors(int adjacency[], int node, int neighbors[4]) {
 }
 
 int main(void) {
+  // build adjacency list from file
   FILE* file = fopen("input.txt", "r");
 
   int adjacency[NUM_LIGHTS * MAX_NEIGHBORS] = {0};
@@ -75,21 +66,25 @@ int main(void) {
       token = strtok(NULL, ",");
     }
   }
+  fclose(file);
 
+  // track visited lights
+  bool visited[NUM_LIGHTS] = {0};
+
+  // trace a spiral until we reach the center
+  // start by finding a corner
   int ptr;
-  // find a corner
   for (ptr = 0; ptr < NUM_LIGHTS; ++ptr) {
-    if (count_neighbors(adjacency, ptr) == 2) {
+    if (count_unvisited(adjacency, visited, ptr) == 2) {
       break;
     }
   }
 
-  bool visited[NUM_LIGHTS] = {0};
-
+  // keep track of our last two positions,
+  // this helps us detect/avoid switchbacks/zigzags -- spirals only!
   int last = -1;
   int last2 = -1;
 
-  // advance along an edge until you find another corner
   while (true) {
     printf("visiting %d\n", ptr);
     visited[ptr] = true;
@@ -104,7 +99,6 @@ int main(void) {
         continue;
       }
 
-      //   printf("looking at neighbor %d\n", candidate);
       if (visited[candidate]) {
         continue;
       }
@@ -125,12 +119,6 @@ int main(void) {
 
       int neighbor_count = count_unvisited(adjacency, visited, candidate);
 
-      //   if (neighbor_count == 0) {
-      //     // center???
-      //     printf("%d\n", candidate);
-      //     exit(0);
-      //   }
-
       if (neighbor_count == 1) {
         // corner, rotate!
 
@@ -144,7 +132,6 @@ int main(void) {
       }
     }
     if (!next) {
-      printf("%d\n", candidate);
       exit(0);
     }
 
@@ -153,6 +140,5 @@ int main(void) {
     ptr = next;
   }
 
-  fclose(file);
   return EXIT_SUCCESS;
 }
