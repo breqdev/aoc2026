@@ -43,6 +43,15 @@ void get_neighbors(int adjacency[], int node, int neighbors[4]) {
   }
 }
 
+bool has_neighbor(int adjacency[], int node, int neighbor) {
+  for (int i = 0; i < MAX_NEIGHBORS; ++i) {
+    if (adjacency[node * MAX_NEIGHBORS + i] == neighbor) {
+      return true;
+    }
+  }
+  return false;
+}
+
 int main(void) {
   // build adjacency list from file
   FILE* file = fopen("input.txt", "r");
@@ -86,7 +95,7 @@ int main(void) {
   int last2 = -1;
 
   while (true) {
-    printf("visiting %d\n", ptr);
+    // printf("visiting %d\n", ptr);
     visited[ptr] = true;
 
     int neighbors[4] = {0};
@@ -104,40 +113,39 @@ int main(void) {
       }
 
       // check if we're doing a switchback
-      int temp[4] = {0};
-      bool is_switchback = false;
-      get_neighbors(adjacency, candidate, temp);
-      for (int j = 0; j < MAX_NEIGHBORS; ++j) {
-        if (temp[j] == last2) {
-          is_switchback = true;
-        }
-      }
-      if (is_switchback) {
-        printf("ignoring %d, switchback\n", candidate);
+      if (has_neighbor(adjacency, candidate, last2)) {
         continue;
       }
 
       int neighbor_count = count_unvisited(adjacency, visited, candidate);
 
-      if (neighbor_count == 1) {
-        // corner, rotate!
-
+      if (neighbor_count == 1 || neighbor_count == 2) {
+        // corner or edge
         next = candidate;
-        break;  // always pick the corner
-      }
-
-      if (neighbor_count == 2) {
-        // edge
-        next = candidate;
+        break;
       }
     }
     if (!next) {
-      exit(0);
+      // no valid moves -- we must be at the center
+      break;
     }
 
     last2 = last;
     last = ptr;
     ptr = next;
+  }
+
+  // we're currently 1 away from the center
+  // the center is the only unvisited node remaining
+  int neighbors[4] = {0};
+  get_neighbors(adjacency, ptr, neighbors);
+  for (int i = 0; i < MAX_NEIGHBORS; ++i) {
+    int candidate = neighbors[i];
+    if (!candidate || visited[candidate]) {
+      continue;
+    }
+
+    printf("%d\n", candidate);
   }
 
   return EXIT_SUCCESS;
