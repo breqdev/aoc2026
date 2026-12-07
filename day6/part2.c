@@ -7,6 +7,45 @@
 #define MAX_NEIGHBORS 4
 #define MAX_GRID_SIZE 200
 
+typedef struct {
+  int x;
+  int y;
+} Point;
+
+void move_point(Point* p, char direction) {
+  switch (direction) {
+    case 'e':
+      ++p->x;
+      break;
+    case 's':
+      ++p->y;
+      break;
+    case 'w':
+      --p->x;
+      break;
+    case 'n':
+      --p->y;
+      break;
+  }
+}
+
+void rotate(char* direction) {
+  switch (*direction) {
+    case 'e':
+      *direction = 's';
+      break;
+    case 's':
+      *direction = 'w';
+      break;
+    case 'w':
+      *direction = 'n';
+      break;
+    case 'n':
+      *direction = 'e';
+      break;
+  }
+}
+
 void add_neighbor(int adjacency[], int node, int neighbor) {
   for (int i = 0; i < MAX_NEIGHBORS; ++i) {
     if (adjacency[node * MAX_NEIGHBORS + i] == neighbor) {
@@ -52,8 +91,63 @@ bool has_neighbor(int adjacency[], int node, int neighbor) {
   return false;
 }
 
-void grid_put(int grid[], int gx, int gy, int node) {
-  grid[gy * MAX_GRID_SIZE + gx] = node;
+void grid_put(int grid[], Point p, int node) {
+  grid[p.y * MAX_GRID_SIZE + p.x] = node;
+}
+
+int grid_get(int grid[], Point p) { return grid[p.y * MAX_GRID_SIZE + p.x]; }
+
+Point grid_find(int grid[], int node) {
+  for (int x = 0; x < MAX_GRID_SIZE; ++x) {
+    for (int y = 0; y < MAX_GRID_SIZE; ++y) {
+      Point p = {x : x, y : y};
+      if (grid_get(grid, p) == node) {
+        return p;
+      }
+    }
+  }
+}
+
+int grid_size(int grid[]) {
+  for (int x = 0; x < MAX_GRID_SIZE; ++x) {
+    Point p = {x : x, y : 0};
+    if (grid_get(grid, p) == 0) {
+      return x;
+    }
+  }
+}
+
+void grid_transpose(int grid[]) {
+  int size = grid_size(grid);
+  for (int x = 0; x < size; ++x) {
+    for (int y = x + 1; y < size; ++y) {
+      Point p_a = {x : x, y : y};
+      Point p_b = {x : y, y : x};
+      int a = grid_get(grid, p_a);
+      int b = grid_get(grid, p_b);
+      grid_put(grid, p_a, b);
+      grid_put(grid, p_b, a);
+    }
+  }
+}
+
+void grid_flip_x(int grid[]) {
+  int size = grid_size(grid);
+  for (int y = 0; y < size; ++y) {
+    for (int x = 0; x < size / 2; ++x) {
+      Point p_a = {x : x, y : y};
+      Point p_b = {x : size - x - 1, y : y};
+      int a = grid_get(grid, p_a);
+      int b = grid_get(grid, p_b);
+      grid_put(grid, p_a, b);
+      grid_put(grid, p_b, a);
+    }
+  }
+}
+
+void grid_rotate_right(int grid[]) {
+  grid_transpose(grid);
+  grid_flip_x(grid);
 }
 
 int main(void) {
@@ -102,31 +196,15 @@ int main(void) {
   int last2 = -1;
 
   // keep track of our position in the grid
-  int gx = 0;
-  int gy = 0;
+  Point p = {x : 0, y : 0};
 
   while (true) {
     visited[ptr] = true;
-    grid_put(grid, gx, gy, ptr);
+    grid_put(grid, p, ptr);
 
-    // if (ptr == 1 || ptr == 2 || ptr == 3 || ptr == 2026) {
-    printf("%d -> (%d, %d)\n", ptr, gx, gy);
-    // }
+    printf("%d -> (%d, %d)\n", ptr, p.x, p.y);
 
-    switch (direction) {
-      case 'e':
-        ++gx;
-        break;
-      case 's':
-        ++gy;
-        break;
-      case 'w':
-        --gx;
-        break;
-      case 'n':
-        --gy;
-        break;
-    }
+    move_point(&p, direction);
 
     int neighbors[4] = {0};
     get_neighbors(adjacency, ptr, neighbors);
@@ -153,21 +231,7 @@ int main(void) {
         // corner or edge
 
         if (neighbor_count == 1) {
-          // rotate!
-          switch (direction) {
-            case 'e':
-              direction = 's';
-              break;
-            case 's':
-              direction = 'w';
-              break;
-            case 'w':
-              direction = 'n';
-              break;
-            case 'n':
-              direction = 'e';
-              break;
-          }
+          rotate(&direction);
         }
 
         next = candidate;
@@ -196,10 +260,38 @@ int main(void) {
 
     ptr = candidate;
 
-    grid_put(grid, gx, gy, ptr);
-    printf("%d -> (%d, %d)\n", ptr, gx, gy);
+    grid_put(grid, p, ptr);
+    printf("%d -> (%d, %d)\n", ptr, p.x, p.y);
     break;
   }
+
+  // check each of 8 possible orientations, to find the correct one
+  for (int i = 0; i < 8; ++i) {
+    Point p1 = grid_find(grid, 1);
+    Point p2 = grid_find(grid, 2);
+    Point p3 = grid_find(grid, 3);
+
+    // check if it works
+    if (p1.x - p2.x == 47 - 29 && p1.y - p2.y == 30 - 59 &&
+        p1.x - p3.x == 47 - 56 && p1.y - p3.y == 30 - 35) {
+      break;
+    }
+
+    grid_rotate_right(grid);
+
+    if (i == 3) {
+      grid_flip_x(grid);
+    }
+  }
+
+  // apply translation as needed
+  // (no need to actually apply it into our grid)
+  Point p1 = grid_find(grid, 1);
+  int offset_x = 47 - p1.x;
+  int offset_y = 30 - p1.y;
+
+  Point p2026 = grid_find(grid, 2026);
+  printf("%d,%d\n", p2026.x + offset_x, p2026.y + offset_y);
 
   return EXIT_SUCCESS;
 }
