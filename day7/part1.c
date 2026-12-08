@@ -17,6 +17,8 @@ typedef struct {
   LocationType type;
   int x;
   int y;
+  int ox;
+  int oy;
   int depends1;
   int depends2;
 } Location;
@@ -46,18 +48,19 @@ int lookup_name(char* mapping[], char* name) {
   return -1;
 }
 
-void print_location(Location l, char* mapping[]) {
-  switch (l.type) {
+void print_location(Location* l, char* mapping[]) {
+  switch (l->type) {
     case ABSOLUTE:
-      printf("%d (%s) -> (%d, %d)\n", l.name, mapping[l.name], l.x, l.y);
+      printf("%d (%s) -> (%d, %d)\n", l->name, mapping[l->name], l->x, l->y);
       break;
     case RELATIVE:
-      printf("%d (%s) -> %d (%s) + (%d, %d)\n", l.name, mapping[l.name],
-             l.depends1, mapping[l.depends1], l.x, l.y);
+      printf("%d (%s) -> %d (%s) + (%d, %d)\n", l->name, mapping[l->name],
+             l->depends1, mapping[l->depends1], l->x, l->y);
       break;
     case BETWEEN:
-      printf("%d (%s) -> %d (%s) and %d (%s)\n", l.name, mapping[l.name],
-             l.depends1, mapping[l.depends1], l.depends2, mapping[l.depends2]);
+      printf("%d (%s) -> %d (%s) and %d (%s)\n", l->name, mapping[l->name],
+             l->depends1, mapping[l->depends1], l->depends2,
+             mapping[l->depends2]);
   }
 }
 
@@ -92,6 +95,8 @@ int read_locations(char* name_mapping[], Location locations[]) {
         type : ABSOLUTE,
         x : atoi(x),
         y : atoi(y),
+        ox : 0,
+        oy : 0,
         depends1 : 0,
         depends2 : 0,
       };
@@ -111,6 +116,8 @@ int read_locations(char* name_mapping[], Location locations[]) {
         type : BETWEEN,
         x : 0,
         y : 0,
+        ox : 0,
+        oy : 0,
         depends1 : lookup_name(name_mapping, depend1),
         depends2 : lookup_name(name_mapping, depend2),
       };
@@ -130,8 +137,10 @@ int read_locations(char* name_mapping[], Location locations[]) {
       locations[num_locations] = (Location){
         name : lookup_name(name_mapping, name),
         type : RELATIVE,
-        x : atoi(x),
-        y : atoi(y),
+        x : 0,
+        y : 0,
+        ox : atoi(x),
+        oy : atoi(y),
         depends1 : lookup_name(name_mapping, depend),
         depends2 : 0,
       };
@@ -149,15 +158,44 @@ int main(void) {
 
   int num_nodes = populate_name_mapping(name_mapping);
 
-  printf(".\n");
-
   int num_locations = read_locations(name_mapping, locations);
 
-  printf(".\n");
-
   for (int i = 0; i < num_locations; ++i) {
-    print_location(locations[i], name_mapping);
+    print_location(&locations[i], name_mapping);
   }
+
+  int target_id = lookup_name(name_mapping, "SHOVEL");
+  Location* target = &locations[target_id];
+
+  while (target->type != ABSOLUTE) {
+    for (int i = 0; i < num_locations; ++i) {
+      Location* work = &locations[i];
+
+      switch (work->type) {
+        case ABSOLUTE:
+          continue;
+        case RELATIVE:
+          Location* dependent = &locations[work->depends1];
+          if (dependent->type == ABSOLUTE) {
+            work->x = work->ox + dependent->x;
+            work->y = work->oy + dependent->y;
+            work->type = ABSOLUTE;
+          }
+          break;
+        case BETWEEN:
+          Location* left = &locations[work->depends1];
+          Location* right = &locations[work->depends2];
+          if (left->type == ABSOLUTE && right->type == ABSOLUTE) {
+            work->x = (left->x + right->x) / 2;
+            work->y = (left->y + right->y) / 2;
+            work->type = ABSOLUTE;
+          }
+      }
+    }
+  }
+
+  //   print_location(target, name_mapping);
+  printf("%d,%d\n", target->x, target->y);
 
   return EXIT_SUCCESS;
 }
