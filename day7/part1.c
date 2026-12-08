@@ -55,7 +55,7 @@ void print_location(Location* l, char* mapping[]) {
       break;
     case RELATIVE:
       printf("%d (%s) -> %d (%s) + (%d, %d)\n", l->name, mapping[l->name],
-             l->depends1, mapping[l->depends1], l->x, l->y);
+             l->depends1, mapping[l->depends1], l->ox, l->oy);
       break;
     case BETWEEN:
       printf("%d (%s) -> %d (%s) and %d (%s)\n", l->name, mapping[l->name],
@@ -194,7 +194,6 @@ int main(void) {
     }
   }
 
-  //   print_location(target, name_mapping);
   printf("%d,%d\n", target->x, target->y);
 
   return EXIT_SUCCESS;
