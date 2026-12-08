@@ -13,20 +13,58 @@ typedef enum {
 } LocationType;
 
 typedef struct {
-  char* name;
+  int name;
   LocationType type;
   int x;
   int y;
-  char* depends1;
-  char* depends2;
+  int depends1;
+  int depends2;
 } Location;
 
-int main(void) {
+int populate_name_mapping(char* mapping[]) {
   FILE* file = fopen("input.txt", "r");
 
   char buffer[MAX_INPUT_LINE];
 
-  Location locations[MAX_LOCATIONS] = {0};
+  int num_locations = 0;
+  while (fgets(buffer, sizeof(buffer), file) != NULL) {
+    char* name = strdup(strtok(buffer, " \n"));
+    mapping[num_locations] = name;
+    ++num_locations;
+  }
+  fclose(file);
+
+  return num_locations;
+}
+
+int lookup_name(char* mapping[], char* name) {
+  for (int i = 0; i < MAX_LOCATIONS; ++i) {
+    if (mapping[i] && strcmp(mapping[i], name) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void print_location(Location l, char* mapping[]) {
+  switch (l.type) {
+    case ABSOLUTE:
+      printf("%d (%s) -> (%d, %d)\n", l.name, mapping[l.name], l.x, l.y);
+      break;
+    case RELATIVE:
+      printf("%d (%s) -> %d (%s) + (%d, %d)\n", l.name, mapping[l.name],
+             l.depends1, mapping[l.depends1], l.x, l.y);
+      break;
+    case BETWEEN:
+      printf("%d (%s) -> %d (%s) and %d (%s)\n", l.name, mapping[l.name],
+             l.depends1, mapping[l.depends1], l.depends2, mapping[l.depends2]);
+  }
+}
+
+int read_locations(char* name_mapping[], Location locations[]) {
+  FILE* file = fopen("input.txt", "r");
+
+  char buffer[MAX_INPUT_LINE];
   int num_locations = 0;
 
   while (fgets(buffer, sizeof(buffer), file) != NULL) {
@@ -37,7 +75,7 @@ int main(void) {
     char* part5 = strtok(NULL, " \n");
     char* part6 = strtok(NULL, " \n");
 
-    char* name = strdup(part1);
+    char* name = part1;
 
     if (strcmp(part2, "is") != 0) {
       exit(1);
@@ -50,12 +88,12 @@ int main(void) {
       char* y = strtok(NULL, ",");
 
       locations[num_locations] = (Location){
-        name : name,
+        name : lookup_name(name_mapping, name),
         type : ABSOLUTE,
         x : atoi(x),
         y : atoi(y),
-        depends1 : NULL,
-        depends2 : NULL,
+        depends1 : 0,
+        depends2 : 0,
       };
       ++num_locations;
 
@@ -69,12 +107,12 @@ int main(void) {
       char* depend2 = part6;
 
       locations[num_locations] = (Location){
-        name : name,
+        name : lookup_name(name_mapping, name),
         type : BETWEEN,
         x : 0,
         y : 0,
-        depends1 : strdup(depend1),
-        depends2 : strdup(depend2),
+        depends1 : lookup_name(name_mapping, depend1),
+        depends2 : lookup_name(name_mapping, depend2),
       };
       ++num_locations;
     } else {
@@ -90,20 +128,35 @@ int main(void) {
       char* y = strtok(NULL, ",");
 
       locations[num_locations] = (Location){
-        name : name,
+        name : lookup_name(name_mapping, name),
         type : RELATIVE,
         x : atoi(x),
         y : atoi(y),
-        depends1 : strdup(depend),
-        depends2 : NULL,
+        depends1 : lookup_name(name_mapping, depend),
+        depends2 : 0,
       };
       ++num_locations;
     }
   }
   fclose(file);
 
+  return num_locations;
+}
+
+int main(void) {
+  char* name_mapping[MAX_LOCATIONS] = {0};
+  Location locations[MAX_LOCATIONS] = {0};
+
+  int num_nodes = populate_name_mapping(name_mapping);
+
+  printf(".\n");
+
+  int num_locations = read_locations(name_mapping, locations);
+
+  printf(".\n");
+
   for (int i = 0; i < num_locations; ++i) {
-    printf("Location: %s\n", locations[i].name);
+    print_location(locations[i], name_mapping);
   }
 
   return EXIT_SUCCESS;
