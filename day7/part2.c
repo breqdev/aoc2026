@@ -5,16 +5,17 @@
 
 #define MAX_INPUT_LINE 200
 #define MAX_LOCATIONS 1000
-#define MAX_EDGES 1000
+#define MAX_EDGES 200
 
 typedef enum {
   UNKNOWN,
   ABSOLUTE,
   RELATIVE,
   BETWEEN,
+  BEYOND,
 } LocationType;
 
-typedef struct {
+typedef struct Location {
   int name;
   LocationType type;
   int x;
@@ -24,6 +25,7 @@ typedef struct {
   int depends1;
   int depends2;
   bool solved;
+  struct Location* next;
 } Location;
 
 int lookup_name(char* mapping[], char* name) {
@@ -61,23 +63,7 @@ int populate_name_mapping(char* mapping[]) {
   return num_locations;
 }
 
-void print_location(Location* l, char* mapping[]) {
-  switch (l->type) {
-    case ABSOLUTE:
-      printf("%d (%s) -> (%d, %d)\n", l->name, mapping[l->name], l->x, l->y);
-      break;
-    case RELATIVE:
-      printf("%d (%s) -> %d (%s) + (%d, %d)\n", l->name, mapping[l->name],
-             l->depends1, mapping[l->depends1], l->ox, l->oy);
-      break;
-    case BETWEEN:
-      printf("%d (%s) -> %d (%s) and %d (%s)\n", l->name, mapping[l->name],
-             l->depends1, mapping[l->depends1], l->depends2,
-             mapping[l->depends2]);
-  }
-}
-
-void read_locations(char* name_mapping[], Location locations[]) {
+void read_locations(char* name_mapping[], Location* locations[]) {
   FILE* file = fopen("input.txt", "r");
 
   char buffer[MAX_INPUT_LINE];
@@ -92,14 +78,12 @@ void read_locations(char* name_mapping[], Location locations[]) {
     char* name = part1;
     int id = lookup_name(name_mapping, name);
 
-    if (locations[id].type != UNKNOWN) {
-      printf("Location %s already exists!\n", name);
-      exit(1);
-    }
-
     if (strcmp(part2, "is") != 0) {
       exit(1);
     }
+
+    Location* new = malloc(sizeof(Location));
+    new->type = UNKNOWN;
 
     if (strcmp(part3, "at") == 0) {
       char* coords = part4;
@@ -107,7 +91,7 @@ void read_locations(char* name_mapping[], Location locations[]) {
       char* x = strtok(coords, ",");
       char* y = strtok(NULL, ",");
 
-      locations[id] = (Location){
+      *new = (Location){
         name : id,
         type : ABSOLUTE,
         x : atoi(x),
@@ -117,8 +101,8 @@ void read_locations(char* name_mapping[], Location locations[]) {
         depends1 : 0,
         depends2 : 0,
         solved : true,
+        next : NULL,
       };
-
     } else if (strcmp(part3, "between") == 0) {
       char* depend1 = part4;
 
@@ -128,7 +112,7 @@ void read_locations(char* name_mapping[], Location locations[]) {
 
       char* depend2 = part6;
 
-      locations[id] = (Location){
+      *new = (Location){
         name : id,
         type : BETWEEN,
         x : 0,
@@ -138,6 +122,7 @@ void read_locations(char* name_mapping[], Location locations[]) {
         depends1 : lookup_name(name_mapping, depend1),
         depends2 : lookup_name(name_mapping, depend2),
         solved : false,
+        next : NULL,
       };
     } else {
       char* coords = part3;
@@ -151,7 +136,7 @@ void read_locations(char* name_mapping[], Location locations[]) {
       char* x = strtok(coords, ",");
       char* y = strtok(NULL, ",");
 
-      locations[id] = (Location){
+      *new = (Location){
         name : id,
         type : RELATIVE,
         x : 0,
@@ -161,123 +146,209 @@ void read_locations(char* name_mapping[], Location locations[]) {
         depends1 : lookup_name(name_mapping, depend),
         depends2 : 0,
         solved : false,
+        next : NULL,
       };
+    }
+
+    if (new->type != UNKNOWN) {
+      if (locations[id] == NULL) {
+        locations[id] = new;
+      } else {
+        Location* ptr = locations[id];
+        while (ptr->next != NULL) ptr = ptr->next;
+        ptr->next = new;
+      }
     }
   }
   fclose(file);
 }
 
-void depends_on(int dependencies[], int dependent, int node) {
-  for (int i = 0; i < MAX_EDGES; ++i) {
-    if (dependencies[dependent * MAX_EDGES + i] == node) {
-      // already existed
-      return;
-    }
-
-    if (dependencies[dependent * MAX_EDGES + i] == 0) {
-      // found a spot to insert
-      dependencies[dependent * MAX_EDGES + i] = node;
-      return;
-    }
-  }
-
-  exit(1);
-}
-
 int main(void) {
   char* name_mapping[MAX_LOCATIONS] = {0};
-  Location locations[MAX_LOCATIONS] = {0};
+  Location* locations[MAX_LOCATIONS] = {0};
 
   int num_nodes = populate_name_mapping(name_mapping);
 
   read_locations(name_mapping, locations);
 
+  printf("loaded locations\n");
+
+  // double the relative ones
   for (int i = 0; i < num_nodes; ++i) {
-    print_location(&locations[i], name_mapping);
-  }
+    Location* work = locations[i];
 
-  int dependencies[MAX_LOCATIONS * MAX_LOCATIONS] = {0};
+    if (work == NULL) continue;
 
-  for (int i = 0; i < num_nodes; ++i) {
-    Location* work = &locations[i];
+    while (true) {
+      if (work->type == RELATIVE) {
+        printf("inserting RELATIVE from %s to %s\n", name_mapping[work->name],
+               name_mapping[work->depends1]);
+        Location* new = malloc(sizeof(Location));
+        *new = (Location){
+          name : work->depends1,
+          type : RELATIVE,
+          x : 0,
+          y : 0,
+          ox : -work->ox,
+          oy : -work->oy,
+          depends1 : work->name,
+          depends2 : 0,
+          solved : false,
+          next : NULL,
+        };
 
-    switch (work->type) {
-      case ABSOLUTE:
-        continue;
-      case RELATIVE:
-        Location* neighbor = &locations[work->depends1];
-        depends_on(dependencies, work->name, neighbor->name);
-        depends_on(dependencies, neighbor->name, work->name);
-        break;
-      case BETWEEN:
-        Location* left = &locations[work->depends1];
-        Location* right = &locations[work->depends2];
-        if (left->type == ABSOLUTE && right->type == ABSOLUTE) {
-          work->x = (left->x + right->x) / 2;
-          work->y = (left->y + right->y) / 2;
-          work->type = ABSOLUTE;
+        if (locations[work->depends1] == NULL) {
+          locations[work->depends1] = new;
+        } else {
+          Location* ptr = locations[work->depends1];
+          while (ptr->next != NULL) ptr = ptr->next;
+          ptr->next = new;
         }
+      }
+
+      if (work->type == BETWEEN) {
+        printf("inserting BEYOND from %s via %s to %s\n",
+               name_mapping[work->depends1], name_mapping[work->name],
+               name_mapping[work->depends2]);
+        Location* new_left = malloc(sizeof(Location));
+        *new_left = (Location){
+          name : work->depends1,
+          type : BEYOND,
+          x : 0,
+          y : 0,
+          ox : 0,
+          oy : 0,
+          depends1 : work->depends2,
+          depends2 : work->name,
+          solved : false,
+          next : NULL,
+        };
+
+        if (locations[work->depends1] == NULL) {
+          locations[work->depends1] = new_left;
+        } else {
+          Location* ptr = locations[work->depends1];
+          while (ptr->next != NULL) ptr = ptr->next;
+          ptr->next = new_left;
+        }
+
+        printf("inserting BEYOND from %s via %s to %s\n",
+               name_mapping[work->depends2], name_mapping[work->name],
+               name_mapping[work->depends1]);
+        Location* new_right = malloc(sizeof(Location));
+        *new_right = (Location){
+          name : work->depends2,
+          type : BEYOND,
+          x : 0,
+          y : 0,
+          ox : 0,
+          oy : 0,
+          depends1 : work->depends1,
+          depends2 : work->name,
+          solved : false,
+          next : NULL,
+        };
+
+        if (locations[work->depends2] == NULL) {
+          locations[work->depends2] = new_right;
+        } else {
+          Location* ptr = locations[work->depends2];
+          while (ptr->next != NULL) ptr = ptr->next;
+          ptr->next = new_right;
+        }
+      }
+
+      if (work->next == NULL) {
+        break;
+      } else {
+        work = work->next;
+      }
     }
   }
 
+  printf("doubled relative links\n");
+
   int target_id = lookup_name(name_mapping, "X");
-  Location* target = &locations[target_id];
+  Location* target = locations[target_id];
+
+  printf("found target\n");
+
+  if (target == NULL) {
+    printf("target is null\n");
+    exit(1);
+  }
 
   while (!target->solved) {
+    int solved_this_iteration = 0;
+
     for (int i = 0; i < num_nodes; ++i) {
-      Location* work = &locations[i];
+      Location* work = locations[i];
+
+      if (work == NULL) {
+        continue;
+      }
 
       if (work->solved) {
         continue;
       }
 
-      for (int j = 0; j < MAX_EDGES; ++j) {
-        int candidate_id = dependencies[i * MAX_EDGES + j];
-        Location* candidate = &locations[candidate_id];
+      Location* ptr = work;
 
-        if (candidate->solved) {
-          // we can solve ours based on candidate!
-          if (work->type == RELATIVE && work->depends1 == candidate->name) {
-            // we depend on it
-            work->x = work->ox + candidate->x;
-            work->y = work->oy + candidate->y;
-            work->solved = true;
-          }
+      while (true) {
+        switch (ptr->type) {
+          case ABSOLUTE:
+            break;
+          case RELATIVE:
+            Location* dependent = locations[ptr->depends1];
+            if (dependent != NULL && dependent->solved) {
+              printf("solved %s (RELATIVE): defined relative to %s\n",
+                     name_mapping[work->name], name_mapping[work->depends1]);
+              work->x = ptr->ox + dependent->x;
+              work->y = ptr->oy + dependent->y;
+              work->solved = true;
+              ++solved_this_iteration;
+            }
+            break;
+          case BETWEEN:
+            Location* left = locations[ptr->depends1];
+            Location* right = locations[ptr->depends2];
+            if (left != NULL && right != NULL && left->solved &&
+                right->solved) {
+              printf("solved %s (BETWEEN): defined relative to %s and %s\n",
+                     name_mapping[work->name], name_mapping[work->depends1],
+                     name_mapping[work->depends2]);
+              work->x = (left->x + right->x) / 2;
+              work->y = (left->y + right->y) / 2;
+              work->solved = true;
+              ++solved_this_iteration;
+            }
+            break;
+          case BEYOND:
+            Location* from = locations[ptr->depends1];
+            Location* via = locations[ptr->depends2];
+            if (from != NULL && via != NULL && from->solved && via->solved) {
+              printf("solved %s (BEYOND): defined relative to %s and %s\n",
+                     name_mapping[work->name], name_mapping[work->depends1],
+                     name_mapping[work->depends2]);
+              work->x = from->x + (via->x - from->x) * 2;
+              work->y = from->y + (via->y - from->y) * 2;
+              work->solved = true;
+              ++solved_this_iteration;
+            }
+            break;
+        }
 
-          if (candidate->type == RELATIVE &&
-              candidate->depends1 == work->name) {
-            // it depends on us
-            work->x = candidate->x - candidate->ox;
-            work->y = candidate->y - candidate->oy;
-            work->solved = true;
-          }
+        if (ptr->next == NULL) {
+          break;
+        } else {
+          ptr = ptr->next;
         }
       }
+    }
 
-      if (work->solved) {
-        continue;
-      }
-
-      switch (work->type) {
-        case ABSOLUTE:
-          continue;
-        case RELATIVE:
-          Location* dependent = &locations[work->depends1];
-          if (dependent->solved) {
-            work->x = work->ox + dependent->x;
-            work->y = work->oy + dependent->y;
-            work->solved = true;
-          }
-          break;
-        case BETWEEN:
-          Location* left = &locations[work->depends1];
-          Location* right = &locations[work->depends2];
-          if (left->solved && right->solved) {
-            work->x = (left->x + right->x) / 2;
-            work->y = (left->y + right->y) / 2;
-            work->solved = true;
-          }
-      }
+    if (solved_this_iteration == 0) {
+      printf("failed to solve!\n");
+      exit(1);
     }
   }
 
