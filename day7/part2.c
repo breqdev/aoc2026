@@ -5,6 +5,7 @@
 
 #define MAX_INPUT_LINE 200
 #define MAX_LOCATIONS 1000
+#define MAX_EDGES 1000
 
 typedef enum {
   UNKNOWN,
@@ -22,6 +23,7 @@ typedef struct {
   int oy;
   int depends1;
   int depends2;
+  bool solved;
 } Location;
 
 int lookup_name(char* mapping[], char* name) {
@@ -90,6 +92,11 @@ void read_locations(char* name_mapping[], Location locations[]) {
     char* name = part1;
     int id = lookup_name(name_mapping, name);
 
+    if (locations[id].type != UNKNOWN) {
+      printf("Location %s already exists!\n", name);
+      exit(1);
+    }
+
     if (strcmp(part2, "is") != 0) {
       exit(1);
     }
@@ -109,6 +116,7 @@ void read_locations(char* name_mapping[], Location locations[]) {
         oy : 0,
         depends1 : 0,
         depends2 : 0,
+        solved : true,
       };
 
     } else if (strcmp(part3, "between") == 0) {
@@ -129,6 +137,7 @@ void read_locations(char* name_mapping[], Location locations[]) {
         oy : 0,
         depends1 : lookup_name(name_mapping, depend1),
         depends2 : lookup_name(name_mapping, depend2),
+        solved : false,
       };
     } else {
       char* coords = part3;
@@ -151,10 +160,28 @@ void read_locations(char* name_mapping[], Location locations[]) {
         oy : atoi(y),
         depends1 : lookup_name(name_mapping, depend),
         depends2 : 0,
+        solved : false,
       };
     }
   }
   fclose(file);
+}
+
+void depends_on(int dependencies[], int dependent, int node) {
+  for (int i = 0; i < MAX_EDGES; ++i) {
+    if (dependencies[dependent * MAX_EDGES + i] == node) {
+      // already existed
+      return;
+    }
+
+    if (dependencies[dependent * MAX_EDGES + i] == 0) {
+      // found a spot to insert
+      dependencies[dependent * MAX_EDGES + i] = node;
+      return;
+    }
+  }
+
+  exit(1);
 }
 
 int main(void) {
@@ -169,56 +196,86 @@ int main(void) {
     print_location(&locations[i], name_mapping);
   }
 
+  int dependencies[MAX_LOCATIONS * MAX_LOCATIONS] = {0};
+
   for (int i = 0; i < num_nodes; ++i) {
     Location* work = &locations[i];
-    work->name = i;
 
-    if (work->type == UNKNOWN) {
-      // try to find a reverse relationship
-      printf("%d (%s): unknown\n", work->name, name_mapping[work->name]);
-
-      for (int j = 0; j < num_nodes; ++j) {
-        Location* from = &locations[j];
-        if (from->type == RELATIVE && from->depends1 == work->name) {
-          // invert the relationship
-          work->type = RELATIVE;
-          work->ox = -from->ox;
-          work->oy = -from->oy;
-          work->depends1 = from->name;
-
-          printf("%d (%s) defined relative to %d (%s)\n", work->name,
-                 name_mapping[work->name], from->name,
-                 name_mapping[from->name]);
+    switch (work->type) {
+      case ABSOLUTE:
+        continue;
+      case RELATIVE:
+        Location* neighbor = &locations[work->depends1];
+        depends_on(dependencies, work->name, neighbor->name);
+        depends_on(dependencies, neighbor->name, work->name);
+        break;
+      case BETWEEN:
+        Location* left = &locations[work->depends1];
+        Location* right = &locations[work->depends2];
+        if (left->type == ABSOLUTE && right->type == ABSOLUTE) {
+          work->x = (left->x + right->x) / 2;
+          work->y = (left->y + right->y) / 2;
+          work->type = ABSOLUTE;
         }
-      }
     }
   }
 
   int target_id = lookup_name(name_mapping, "X");
   Location* target = &locations[target_id];
 
-  while (target->type != ABSOLUTE) {
+  while (!target->solved) {
     for (int i = 0; i < num_nodes; ++i) {
       Location* work = &locations[i];
+
+      if (work->solved) {
+        continue;
+      }
+
+      for (int j = 0; j < MAX_EDGES; ++j) {
+        int candidate_id = dependencies[i * MAX_EDGES + j];
+        Location* candidate = &locations[candidate_id];
+
+        if (candidate->solved) {
+          // we can solve ours based on candidate!
+          if (work->type == RELATIVE && work->depends1 == candidate->name) {
+            // we depend on it
+            work->x = work->ox + candidate->x;
+            work->y = work->oy + candidate->y;
+            work->solved = true;
+          }
+
+          if (candidate->type == RELATIVE &&
+              candidate->depends1 == work->name) {
+            // it depends on us
+            work->x = candidate->x - candidate->ox;
+            work->y = candidate->y - candidate->oy;
+            work->solved = true;
+          }
+        }
+      }
+
+      if (work->solved) {
+        continue;
+      }
 
       switch (work->type) {
         case ABSOLUTE:
           continue;
         case RELATIVE:
           Location* dependent = &locations[work->depends1];
-          if (dependent->type == ABSOLUTE) {
+          if (dependent->solved) {
             work->x = work->ox + dependent->x;
             work->y = work->oy + dependent->y;
-            work->type = ABSOLUTE;
+            work->solved = true;
           }
           break;
         case BETWEEN:
           Location* left = &locations[work->depends1];
           Location* right = &locations[work->depends2];
-          if (left->type == ABSOLUTE && right->type == ABSOLUTE) {
+          if (left->solved && right->solved) {
             work->x = (left->x + right->x) / 2;
             work->y = (left->y + right->y) / 2;
-            work->type = ABSOLUTE;
+            work->solved = true;
           }
       }
     }
